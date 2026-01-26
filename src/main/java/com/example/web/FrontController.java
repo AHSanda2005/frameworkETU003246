@@ -13,6 +13,8 @@ import com.example.util.MultipartHelper;
 import com.example.util.JsonConverter;
 import com.example.util.ModelView;
 import com.example.annotation.*;
+import com.example.util.SessionWrapper; 
+
 
 @MultipartConfig
 public class FrontController extends HttpServlet {
@@ -193,6 +195,19 @@ public class FrontController extends HttpServlet {
         if (paramTypes[i] == HttpServletRequest.class) { args[i] = request; continue; }
         if (paramTypes[i] == HttpServletResponse.class) { args[i] = response; continue; }
 
+        boolean sessionInjected = false;
+        for (java.lang.annotation.Annotation annotation : paramAnnotations[i]) {
+            if (annotation.annotationType() == com.example.annotation.Session.class
+                && paramTypes[i] == SessionWrapper.class) {
+
+                HttpSession httpSession = request.getSession();
+                args[i] = new SessionWrapper(httpSession);
+                sessionInjected = true;
+                break; // stop checking other annotations
+            }
+        }
+        if (sessionInjected) continue;
+
         if (Map.class.isAssignableFrom(paramTypes[i])
                 && request.getAttribute("__files__") != null) {
 
@@ -204,7 +219,6 @@ public class FrontController extends HttpServlet {
             args[i] = buildMapFromRequest(request);
             continue;
         }
-
 
         request.getParameterMap().forEach((k, v) -> 
         System.out.println("Param: " + k + " = " + String.join(",", v))

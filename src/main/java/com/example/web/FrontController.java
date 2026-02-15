@@ -14,15 +14,31 @@ import com.example.util.JsonConverter;
 import com.example.util.ModelView;
 import com.example.annotation.*;
 import com.example.util.SessionWrapper; 
+import com.example.security.AuthManager;
+import com.example.security.AuthorizationResult;
+import java.util.Properties;
+
 
 
 @MultipartConfig
 public class FrontController extends HttpServlet {
+    private Properties frameworkProperties = new Properties();
 
     @Override
     public void init() throws ServletException {
-        ControllerScanner.initialize("com.example.controller", getServletContext());
+        try (InputStream in =
+            getServletContext().getResourceAsStream("/WEB-INF/framework.properties")) {
 
+            if (in == null) {
+                throw new ServletException("framework.properties not found");
+            }
+            frameworkProperties.load(in);
+
+        } catch (Exception e) {
+            throw new ServletException("Cannot load framework.properties", e);
+        }
+
+        ControllerScanner.initialize("com.example.controller", getServletContext());
         ControllerScanner.printAllRoutes();
     }
     @Override
@@ -156,6 +172,26 @@ public class FrontController extends HttpServlet {
                           HttpServletRequest request, HttpServletResponse response)
         throws ServletException, IOException {
         try {
+
+            if (method.isAnnotationPresent(Authorized.class)) {
+
+                Authorized auth = method.getAnnotation(Authorized.class);
+
+                AuthorizationResult result =
+                        AuthManager.check(request.getSession(), auth, frameworkProperties);
+
+                if (result == AuthorizationResult.UNAUTHENTICATED) {
+                    response.sendError(HttpServletResponse.SC_UNAUTHORIZED,
+                            "Authentication required");
+                    return;
+                }
+
+                if (result == AuthorizationResult.FORBIDDEN) {
+                    response.sendError(HttpServletResponse.SC_FORBIDDEN,
+                            "Access denied");
+                    return;
+                }
+            }
             Object[] args = buildMethodArguments(method, request, response);
             Object result = method.invoke(controller, args);
 
